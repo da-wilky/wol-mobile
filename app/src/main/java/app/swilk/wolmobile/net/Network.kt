@@ -9,7 +9,9 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,6 +42,33 @@ suspend fun wifiNetwork(context: Context): Network? {
         }.first()
     }
 }
+
+fun vpnActive(context: Context): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+}
+
+/** Emits at once and whenever any network, VPNs included, comes or goes. */
+fun connectivityChanges(context: Context): Flow<Unit> = callbackFlow {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    val request = NetworkRequest.Builder()
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        .build()
+    // Not onCapabilitiesChanged: it fires on every Wi-Fi signal strength change.
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            trySend(Unit)
+        }
+
+        override fun onLost(network: Network) {
+            trySend(Unit)
+        }
+    }
+    trySend(Unit)
+    cm.registerNetworkCallback(request, callback)
+    awaitClose { cm.unregisterNetworkCallback(callback) }
+}.conflate()
 
 /**
  * True if [address]:[port] answers. A refused connection counts as reachable: the host itself sent the reset. Other connect errors, e.g. ENETUNREACH, also throw [ConnectException].

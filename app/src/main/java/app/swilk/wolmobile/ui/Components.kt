@@ -239,13 +239,18 @@ fun IconBadge(@DrawableRes icon: Int, container: Color = MaterialTheme.colorSche
 
 @Composable
 fun StatusChip(status: HostStatus) {
-    val color = if (status.up) upColor else MaterialTheme.colorScheme.outline
     val age = formatAge(System.currentTimeMillis() - status.checkedAt)
+    Pill((if (status.up) "Up" else "Down") + " · $age", status.up)
+}
+
+@Composable
+fun Pill(label: String, on: Boolean) {
+    val color = if (on) upColor else MaterialTheme.colorScheme.outline
     Surface(shape = CircleShape, color = color.copy(alpha = 0.14f)) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(color, CircleShape))
             Text(
-                (if (status.up) "Up" else "Down") + " · $age",
+                label,
                 style = MaterialTheme.typography.labelMedium,
                 color = color,
                 modifier = Modifier.padding(start = 6.dp),

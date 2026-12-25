@@ -10,11 +10,15 @@ import app.swilk.wolmobile.db
 import app.swilk.wolmobile.net.inWifiSubnet
 import app.swilk.wolmobile.net.sendMagicPacket
 import app.swilk.wolmobile.net.tcpReachable
+import app.swilk.wolmobile.net.vpnActive
 import app.swilk.wolmobile.net.wifiNetwork
 import app.swilk.wolmobile.ssh.KeyCipher
 import app.swilk.wolmobile.ssh.SshResult
 import app.swilk.wolmobile.ssh.probeHostKey
 import app.swilk.wolmobile.ssh.runSsh
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -70,6 +74,16 @@ suspend fun route(context: Context, host: Host): Route? {
         local != null -> Route(local, null)
         else -> null
     }
+}
+
+class Whereabouts(val networkIds: Set<Long>, val vpn: Boolean)
+
+suspend fun whereabouts(context: Context, networks: List<Network>): Whereabouts {
+    val wifi = wifiNetwork(context)
+    val here = coroutineScope {
+        networks.map { async { it.id.takeIf { _ -> onNetwork(context, it, wifi) } } }.awaitAll()
+    }
+    return Whereabouts(here.filterNotNull().toSet(), vpnActive(context))
 }
 
 /**

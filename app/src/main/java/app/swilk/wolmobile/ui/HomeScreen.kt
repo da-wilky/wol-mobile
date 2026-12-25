@@ -56,7 +56,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import app.swilk.wolmobile.R
@@ -67,10 +70,17 @@ import app.swilk.wolmobile.data.HostStatus
 import app.swilk.wolmobile.data.Network
 import app.swilk.wolmobile.data.RunState
 import app.swilk.wolmobile.db
+import app.swilk.wolmobile.net.connectivityChanges
+import app.swilk.wolmobile.run.Whereabouts
 import app.swilk.wolmobile.run.checkAllHosts
 import app.swilk.wolmobile.run.enqueueRun
 import app.swilk.wolmobile.run.onActionsChanged
+import app.swilk.wolmobile.run.whereabouts
 import app.swilk.wolmobile.ssh.fingerprint
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -110,13 +120,24 @@ fun HomeScreen(open: (NavKey) -> Unit) {
     var newKey by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     var localNetwork by remember { mutableStateOf(true) }
+    var where by remember { mutableStateOf<Whereabouts?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     suspend fun refresh() {
         refreshing = true
-        checkAllHosts(context)
+        coroutineScope {
+            launch { where = whereabouts(context, db.networks().all().first()) }
+            checkAllHosts(context)
+        }
         refreshing = false
     }
     LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            combine(db.networks().all(), connectivityChanges(context)) { networks, _ -> networks }
+                .collectLatest { where = whereabouts(context, it) }
+        }
+    }
     LifecycleResumeEffect(Unit) {
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
             context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
@@ -188,6 +209,7 @@ fun HomeScreen(open: (NavKey) -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (!localNetwork) LocalNetworkBanner()
+            WhereaboutsBar(where, networks)
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = { scope.launch { refresh() } },
@@ -268,7 +290,7 @@ fun HomeScreen(open: (NavKey) -> Unit) {
                             networks.forEach { network ->
                                 item(key = "network-${network.id}") {
                                     val relayNames = relays.filter { it.networkId == network.id }.mapNotNull { r -> logins.find { it.login.id == r.loginId }?.label }
-                                    NetworkHeader(network, hosts.find { it.id == network.presenceHostId }?.name, relayNames) { open(EditNetwork(network.id)) }
+                                    NetworkHeader(network, hosts.find { it.id == network.presenceHostId }?.name, relayNames, here = where?.networkIds?.contains(network.id) == true) { open(EditNetwork(network.id)) }
                                 }
                                 val members = hosts.filter { it.networkId == network.id }
                                 if (members.isEmpty()) item(key = "empty-${network.id}") { Hint("No hosts on this network yet.") }
@@ -419,7 +441,25 @@ private fun ItemCard(
 }
 
 @Composable
-private fun NetworkHeader(network: Network, presenceHost: String?, relays: List<String>, onClick: () -> Unit) {
+private fun WhereaboutsBar(where: Whereabouts?, networks: List<Network>) {
+    val text = when {
+        where == null -> "Checking network…"
+        networks.isEmpty() -> "No networks set up"
+        where.networkIds.isEmpty() -> "Not on a known network"
+        else -> "On " + networks.filter { it.id in where.networkIds }.joinToString { it.name }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Pill(text, where != null && where.networkIds.isNotEmpty())
+        if (where != null) Pill(if (where.vpn) "VPN on" else "VPN off", where.vpn)
+    }
+}
+
+@Composable
+private fun NetworkHeader(network: Network, presenceHost: String?, relays: List<String>, here: Boolean, onClick: () -> Unit) {
     val summary = when {
         presenceHost == null -> "Here when the Wi-Fi subnet matches"
         relays.isEmpty() -> "Here when $presenceHost answers · no relays"
@@ -434,7 +474,10 @@ private fun NetworkHeader(network: Network, presenceHost: String?, relays: List<
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_network), null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(network.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(network.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    if (here) Pill("You're here", true)
+                }
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_settings), "Edit network", tint = MaterialTheme.colorScheme.onSurfaceVariant)
