@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -98,6 +100,7 @@ fun HomeScreen(open: (NavKey) -> Unit) {
     val db = context.db
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.ACTIONS) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val actions by db.actions().all().collectAsStateWithLifecycle(null)
     var ordered by remember { mutableStateOf(emptyList<Action>()) }
     LaunchedEffect(actions) { actions?.let { ordered = it } }
@@ -170,40 +173,55 @@ fun HomeScreen(open: (NavKey) -> Unit) {
         }
     }
 
+    fun stopEditing() {
+        editing = false
+        tab = Tab.ACTIONS
+    }
+    BackHandler(enabled = editing) { stopEditing() }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Wake on LAN") },
+                title = { Text(if (editing) "Edit" else "Wake on LAN") },
                 actions = {
-                    IconButton(onClick = { open(LogRoute()) }) { Icon(painterResource(R.drawable.ic_history), "Log") }
-                    IconButton(onClick = { open(SettingsRoute) }) { Icon(painterResource(R.drawable.ic_settings), "Settings") }
+                    if (editing) {
+                        TextButton(onClick = { stopEditing() }) { Text("Done") }
+                    } else {
+                        IconButton(onClick = { open(LogRoute()) }) { Icon(painterResource(R.drawable.ic_history), "Log") }
+                        IconButton(onClick = { open(SettingsRoute) }) { Icon(painterResource(R.drawable.ic_settings), "Settings") }
+                        IconButton(onClick = { editing = true }) { Icon(painterResource(R.drawable.ic_edit), "Edit") }
+                    }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach {
-                    NavigationBarItem(
-                        selected = tab == it,
-                        onClick = { tab = it },
-                        icon = { Icon(painterResource(it.icon), null) },
-                        label = { Text(it.label) },
-                    )
+            if (editing) {
+                NavigationBar {
+                    Tab.entries.forEach {
+                        NavigationBarItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), null) },
+                            label = { Text(it.label) },
+                        )
+                    }
                 }
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    when (tab) {
-                        Tab.ACTIONS -> open(EditAction(null))
-                        Tab.HOSTS -> open(EditHost(null))
-                        Tab.KEYS -> newKey = true
-                    }
-                },
-                icon = { Icon(painterResource(R.drawable.ic_add), null) },
-                text = { Text(tab.add) },
-            )
+            if (editing) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        when (tab) {
+                            Tab.ACTIONS -> open(EditAction(null))
+                            Tab.HOSTS -> open(EditHost(null))
+                            Tab.KEYS -> newKey = true
+                        }
+                    },
+                    icon = { Icon(painterResource(R.drawable.ic_add), null) },
+                    text = { Text(tab.add) },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -267,6 +285,7 @@ fun HomeScreen(open: (NavKey) -> Unit) {
                                     status = statuses.find { it.hostId == action.hostId },
                                     loginLabel = logins.find { it.login.id == action.loginId }?.label,
                                     state = states.find { it.actionId == action.id }?.state ?: RunState.IDLE,
+                                    editing = editing,
                                     onRun = { run(action) },
                                     onEdit = { open(EditAction(action.id)) },
                                     dragging = dragging,
@@ -362,6 +381,7 @@ private fun ActionCard(
     status: HostStatus?,
     loginLabel: String?,
     state: RunState,
+    editing: Boolean,
     onRun: () -> Unit,
     onEdit: () -> Unit,
     dragging: Boolean,
@@ -369,16 +389,21 @@ private fun ActionCard(
 ) {
     val wake = action.type == ActionType.WAKE
     Card(
-        onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = if (dragging) 8.dp else 0.dp),
     ) {
-        Row(Modifier.padding(start = 4.dp, top = 16.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painterResource(R.drawable.ic_drag_handle), "Reorder",
-                handle.size(40.dp).padding(8.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            (if (editing) Modifier.clickable(onClick = onEdit) else Modifier)
+                .padding(start = if (editing) 4.dp else 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (editing) {
+                Icon(
+                    painterResource(R.drawable.ic_drag_handle), "Reorder",
+                    handle.size(40.dp).padding(8.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             IconBadge(if (wake) R.drawable.ic_power else R.drawable.ic_terminal)
             Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(action.label, style = MaterialTheme.typography.titleMedium)
@@ -399,7 +424,7 @@ private fun ActionCard(
                 }
                 status?.let { StatusChip(it) }
             }
-            RunButton(state, onRun)
+            if (!editing) RunButton(state, onRun)
         }
     }
 }

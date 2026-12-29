@@ -38,7 +38,7 @@ Wake-on-LAN and SSH actions for Android, from home-screen widgets, Quick Setting
 - **Guarded.** Per action, you can require a confirmation, a fingerprint or the screen lock, from every trigger.
 - **Feedback.** Running, success and failure states on widgets. A notification when something fails, and a log of recent runs with their output.
 - **Private by design.** No accounts, no cloud and no backups. Private keys are encrypted with an Android Keystore key, and SSH host keys are pinned per host when you tap *Pin host key*, never silently in the background.
-- **Drag to reorder** your actions.
+- **Edit mode.** The home screen only shows and runs your actions; tap the pencil to add, edit or reorder them and to manage hosts, networks and keys.
 
 ## How waking works
 
@@ -60,6 +60,8 @@ flowchart TD
 Requires Android 12 or later.
 
 ## Setup
+
+Tap the pencil on the home screen to get to the tabs.
 
 1. **Keys:** generate a key and copy its public key to the relay and to any host you want to control over SSH.
 2. **Hosts:** add each machine with its network, local and VPN addresses, MAC address and status check, then tap *Pin host key*. Add logins (user and key) to the ones you SSH into.
@@ -130,6 +132,8 @@ Pushing a tag like `v1.0.0` builds the signed APK and attaches it to a GitHub re
 Local signed build: export `WOL_KEYSTORE` (path), `WOL_KEYSTORE_PASSWORD`, `WOL_KEY_ALIAS`, `WOL_KEY_PASSWORD`, then `./gradlew assembleRelease -PappVersion=1.0.0`.
 
 ## Setup
+
+The tabs are in edit mode (pencil on the home screen).
 
 1. **Keys** tab: generate a key, copy the public key into `~/.ssh/authorized_keys` on the server. To limit a key to one command:
    ```
