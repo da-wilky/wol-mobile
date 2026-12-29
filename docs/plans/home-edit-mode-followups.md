@@ -8,10 +8,12 @@ Done when:
 ## Steps
 - [x] Label the floating button
 - [x] Merge the README Setup sections
-- [ ] Retake screenshots, update the social preview
+- [x] Retake screenshots, update the social preview
 ## Decisions
 - Label set on the button's icon: Material 3 hides the button text from accessibility and expects the icon to carry the label.
 - Continue on `home-edit-mode`: it is unpushed and these are its follow-ups.
 - social-preview.png included: it shows the same old home screen.
-- Screenshots use demo data on the emulator, as before.
+- Screenshots taken with demo data on a throwaway emulator: the `wolmobile` one is PIN-locked after a cold boot.
+- Social preview updated by pasting the new screenshots over the old image: its source is not in the repo.
 ## Follow-ups
+- GitHub serves its own copy of the social preview; upload docs/social-preview.png in the repo settings.
