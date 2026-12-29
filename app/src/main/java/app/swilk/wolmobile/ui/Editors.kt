@@ -261,7 +261,7 @@ fun LoginEditor(hostId: Long, id: Long?, done: () -> Unit) {
         FormSection("Login on ${host?.name.orEmpty()}") {
             Field("Name", name, placeholder = "poweroff") { name = it }
             Field("User", user) { user = it }
-            if (keys.isEmpty()) Text("Create a key in the Keys tab first.", color = MaterialTheme.colorScheme.error)
+            if (keys.isEmpty()) Text("Create a key first: Edit on the home screen, then Keys.", color = MaterialTheme.colorScheme.error)
             Picker("Key", keys.map { it.id to it.name }, keyId) { keyId = it }
         }
         FormSection("Test", "Logs in and runs `true` at the address the host is reachable at right now.") {
