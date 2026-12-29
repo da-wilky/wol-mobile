@@ -218,7 +218,8 @@ fun HomeScreen(open: (NavKey) -> Unit) {
                             Tab.KEYS -> newKey = true
                         }
                     },
-                    icon = { Icon(painterResource(R.drawable.ic_add), null) },
+                    // The button hides its text from accessibility.
+                    icon = { Icon(painterResource(R.drawable.ic_add), tab.add) },
                     text = { Text(tab.add) },
                 )
             }
