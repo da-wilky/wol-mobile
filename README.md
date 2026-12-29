@@ -61,16 +61,23 @@ Requires Android 12 or later.
 
 ## Setup
 
-Tap the pencil on the home screen to get to the tabs.
+Tap the pencil on the home screen to get to the *Actions*, *Hosts* and *Keys* tabs.
 
-1. **Keys:** generate a key and copy its public key to the relay and to any host you want to control over SSH.
-2. **Hosts:** add each machine with its network, local and VPN addresses, MAC address and status check, then tap *Pin host key*. Add logins (user and key) to the ones you SSH into.
-3. **Networks:** pick the presence host, then add the broadcast address, the relay command and the relays (logins).
-4. **Actions:** choose *Wake* or *SSH*. Then add the action to a widget, a tile or the home screen.
+1. **Keys:** generate a key and add its public key to `~/.ssh/authorized_keys` on the relay and on any host you want to control over SSH.
+2. **Hosts:** add each machine:
+   - its network, *local address* (used over Wi-Fi on its network), *VPN address* (used elsewhere) and the MAC address to wake it;
+   - a status check: ping, plus an optional TCP port such as 22; up if either answers. After a wake, a host that doesn't answer within 2 minutes is reported as failed;
+   - *Pin host key*: logins to an unpinned host refuse to run;
+   - *logins* (name, user, key) if you SSH into it, e.g. `wol` on the Pi for the relay and `poweroff` on the desktop.
+3. **Networks:** in the *Hosts* tab, tap the network header (a fresh install has "Home"):
+   - *Presence host*: a host whose local address only answers on that LAN, e.g. the Pi, probed on its SSH port over Wi-Fi (bypassing the VPN). If its host key is pinned it must match, so another Wi-Fi where the same address answers doesn't count as home. Without a presence host, you're home when the Wi-Fi's subnet contains one of the network's local addresses (no verification).
+   - *Wake*: the broadcast address and the relay command. It can use the placeholders `{mac}`, `{broadcast}` and `{port}`; the default is `wakeonlan {mac}` (install `wakeonlan` on the relays).
+   - *Relays*: logins on hosts in that LAN, tried in order until one runs the command successfully.
+4. **Actions:** wake a host, or run a command with a login. Turn on *Follow host status* for commands like poweroff. Optionally require unlock or confirmation, add the action to the app shortcuts (long-press the app icon) or pin it to the home screen.
+5. **Quick Settings tiles:** assign actions to the three slots in *Settings* → *Quick Settings tiles*, then add the tiles from the Quick Settings edit panel.
+6. **Widgets:** long-press the home screen → Widgets → *WoL action* (1×1) or *WoL actions* (resizable grid). Change a placed widget's actions and their order in *Settings* → *Home screen widgets*.
 
-The relay command can use the placeholders `{mac}`, `{broadcast}` and `{port}`. The default is `wakeonlan {mac}`.
-
-### Locking down the relay
+### Locking down the keys
 
 The relay key only ever needs to wake hosts, so pin it to a forced command in the relay's `~/.ssh/authorized_keys`:
 
@@ -78,7 +85,15 @@ The relay key only ever needs to wake hosts, so pin it to a forced command in th
 from="192.168.1.0/24,100.64.0.0/10",restrict,command="/usr/local/bin/wol-wake-gate" ssh-ed25519 AAAA... wolmobile
 ```
 
-The gate script reads `$SSH_ORIGINAL_COMMAND` and runs only `wakeonlan` with a valid MAC address. Use a separate key for SSH actions such as poweroff, with that command forced the same way.
+A forced command replaces the one the app requests, so the gate script has to read `$SSH_ORIGINAL_COMMAND` and run only `wakeonlan` with a valid MAC address.
+
+Use a separate key for each SSH action such as poweroff, forced the same way:
+
+```
+restrict,command="sudo /usr/sbin/poweroff" ssh-ed25519 AAAA... wolmobile-poweroff
+```
+
+with a matching sudoers rule, e.g. `user ALL=(root) NOPASSWD: /usr/sbin/poweroff`.
 
 ## Development
 
@@ -130,24 +145,6 @@ nix run .#sync-secrets
 Pushing a tag like `v1.0.0` builds the signed APK and attaches it to a GitHub release. [Obtainium](https://github.com/ImranR98/Obtainium) can track the releases for updates.
 
 Local signed build: export `WOL_KEYSTORE` (path), `WOL_KEYSTORE_PASSWORD`, `WOL_KEY_ALIAS`, `WOL_KEY_PASSWORD`, then `./gradlew assembleRelease -PappVersion=1.0.0`.
-
-## Setup
-
-The tabs are in edit mode (pencil on the home screen).
-
-1. **Keys** tab: generate a key, copy the public key into `~/.ssh/authorized_keys` on the server. To limit a key to one command:
-   ```
-   command="sudo /usr/sbin/poweroff",restrict ssh-ed25519 AAAA… wolmobile-poweroff
-   ```
-   with a matching sudoers rule, e.g. `user ALL=(root) NOPASSWD: /usr/sbin/poweroff`.
-2. **Hosts** tab: per machine, its network, *local address* (used over Wi-Fi on its network), *VPN address* (used elsewhere), MAC to wake it, and a status check (ping, plus an optional TCP port such as 22; up if either answers). Tap *Pin host key*; logins to an unpinned host refuse to run. Add *logins* (name, user, key), e.g. `wol` on the Pi for the relay and `poweroff` on the desktop. After a wake, a host that doesn't answer within 2 minutes is reported as failed.
-3. **Hosts** tab, network header (a fresh install has "Home"):
-   - *Presence host*: a host whose local address only answers on that LAN, e.g. the Pi, probed on its SSH port over Wi-Fi (bypassing the VPN). If its host key is pinned it must match, so another Wi-Fi where the same address answers doesn't count as home. Without a presence host, you're home when the Wi-Fi's subnet contains one of the network's local addresses (no verification).
-   - *Wake*: broadcast address and the relay command, e.g. `wakeonlan {mac}` (install `wakeonlan` on the relays).
-   - *Relays*: logins on hosts in that LAN, tried in order until one runs the command successfully. A `command=`-restricted key ignores the requested command, so the relay key needs either no restriction or a wrapper that validates `$SSH_ORIGINAL_COMMAND`.
-4. **Settings** → *Quick Settings tiles*: assign actions to the three tile slots, then add the tiles from the Quick Settings edit panel.
-5. **Actions** tab: wake a host, or run a command with a login; turn on *Follow host status* for commands like poweroff. Optionally require unlock or confirmation, or add to app shortcuts (long-press the app icon).
-6. Long-press the home screen → Widgets → *WoL action* (1×1) or *WoL actions* (resizable grid). Change a placed widget's actions and their order in **Settings** → *Home screen widgets*.
 
 ## Notes
 
