@@ -95,6 +95,8 @@ restrict,command="sudo /usr/sbin/poweroff" ssh-ed25519 AAAA... wolmobile-powerof
 
 with a matching sudoers rule, e.g. `user ALL=(root) NOPASSWD: /usr/sbin/poweroff`.
 
+Don't tap *Test login* on such a login: the forced command runs instead of the harmless test, so the host powers off.
+
 ## Development
 
 ### Build
